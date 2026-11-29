@@ -1,0 +1,254 @@
+---
+import fs from 'node:fs';
+import path from 'node:path';
+import BaseHead from '../../components/BaseHead.astro';
+import Footer from '../../components/Footer.astro';
+import Header from '../../components/Header.astro';
+import JsonLd from '../../components/JsonLd.astro';
+import { AUTHOR_NAME } from '../../consts';
+import { absoluteUrl, breadcrumbJsonLd, graphJsonLd } from '../../utils/seo';
+
+const title = "Your App Died at 3am — the Kernel Picked the Victim — Bare-Metal Logs #07";
+const description = "When memory runs out, Linux doesn't crash — it picks a victim. Every process carries an oom_score, and the worst score loses. One command ranks every process by who dies first, and the kernel confesses the kill by full name in the log. Exit 137 = 128 + 9 = SIGKILL.";
+const pageUrl = absoluteUrl('/scripts/oom/', Astro.site);
+
+const RECIPE = `for p in /proc/[0-9]*; do echo "$(cat $p/comm) $(cat $p/oom_score)"; done | sort -rn | head`;
+
+const STEPS = [
+	{
+		title: 'Rank the lineup (no root needed)',
+		cmd: 'for p in /proc/[0-9]*; do echo "$(cat $p/comm) $(cat $p/oom_score)"; done | sort -rn | head',
+		note: 'Reads oom_score straight out of /proc — the exact number the kernel consults when it picks the victim. Worst score is first in line.',
+	},
+	{
+		title: 'Read the confession',
+		cmd: 'sudo dmesg | grep -i "killed process" | tail -5',
+		note: 'Every OOM kill is logged: "Memory cgroup out of memory: Killed process 1505 (python3)" — full name, no appeal. journalctl -k shows the same lines.',
+	},
+	{
+		title: 'Run the whole script',
+		cmd: 'curl -fsSL https://abhiudayg.dev/scripts/oom.sh | bash',
+		note: 'Prints the recent confessions plus a live victim ranking. Linux only — needs a mounted /proc.',
+	},
+	{
+		title: 'Trigger a sandboxed verdict',
+		cmd: 'curl -fsSL https://abhiudayg.dev/scripts/oom.sh | sudo bash -s -- --demo',
+		note: 'Runs a python3 hog inside a 200 MB cgroup (systemd-run MemoryMax). Only the hog dies — watch the confession land in dmesg.',
+	},
+	{
+		title: 'Rig the odds',
+		cmd: 'echo -500 | sudo tee /proc/$(pgrep -x mysqld)/oom_score_adj',
+		note: 'oom_score_adj shifts a process -1000 (never kill) to +1000 (kill me first). This is how you protect the db and volunteer the cache.',
+	},
+];
+
+const schema = graphJsonLd(
+	breadcrumbJsonLd([
+		{ name: 'Home', url: absoluteUrl('/', Astro.site) },
+		{ name: 'Scripts', url: absoluteUrl('/scripts/', Astro.site) },
+		{ name: 'OOM Killer', url: pageUrl },
+	]),
+	{
+		'@type': 'TechArticle',
+		'@id': `${pageUrl}#article`,
+		headline: title,
+		description,
+		url: pageUrl,
+		inLanguage: 'en-US',
+		author: { '@id': `${Astro.site || 'https://www.abhiudayg.dev'}/#person` },
+		publisher: { '@id': `${Astro.site || 'https://www.abhiudayg.dev'}/#person` },
+		keywords: ['oom killer', 'oom_score', 'linux out of memory', 'killed process', 'SIGKILL', 'exit 137', 'cgroups', 'MemoryMax', 'bare metal', 'Linux'],
+		articleSection: 'DevOps & Systems Engineering',
+	},
+	{
+		'@type': 'SoftwareSourceCode',
+		'@id': `${pageUrl}#code`,
+		name: 'oom.sh',
+		description: 'Prints recent OOM-kill confessions from the kernel log and ranks every running process by oom_score — the number that decides who dies first. --demo triggers a real sandboxed kill inside a 200 MB cgroup.',
+		programmingLanguage: 'Bash',
+		codeSampleType: 'full script',
+	},
+	{
+		'@type': 'HowTo',
+		'@id': `${pageUrl}#howto`,
+		name: 'Find which process the Linux OOM killer would kill first',
+		description,
+		url: pageUrl,
+		step: STEPS.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: s.title, text: s.note })),
+	}
+);
+
+const scriptPath = path.resolve('./public/scripts/oom.sh');
+const rawScript = fs.readFileSync(scriptPath, 'utf-8');
+const lineCount = rawScript.trim().split('\n').length;
+---
+
+<!doctype html>
+<html lang="en" class="dark">
+	<head>
+		<BaseHead
+			title={`${title} — ${AUTHOR_NAME}`}
+			description={description}
+			canonicalPath="/scripts/oom/"
+			tags={['oom killer', 'oom_score', 'linux', 'killed process', 'sigkill', 'cgroups', 'memory', 'bare metal', 'kernel']}
+		/>
+		<JsonLd schema={schema} />
+		<style>
+			.code-panel {
+				background: var(--surface-card);
+				border: 1px solid var(--border);
+				border-radius: 12px;
+				transition: border-color 0.2s ease;
+			}
+			.code-panel:hover {
+				border-color: var(--border-hover);
+			}
+		</style>
+	</head>
+	<body class="relative min-h-screen bg-bg text-text antialiased selection:bg-surface-card selection:text-accent">
+		<div class="framer-grid-container" aria-hidden="true" id="framer-bg">
+			<div class="framer-orb-1"></div>
+			<div class="framer-orb-2"></div>
+			<div class="framer-spotlight" id="framer-spotlight"></div>
+			<div class="framer-grid-overlay"></div>
+		</div>
+
+		<Header />
+
+		<main class="shell relative py-12 sm:py-16 md:py-20 space-y-12 max-w-3xl animate-fade-in">
+			<header class="space-y-4 border-b border-border pb-8">
+				<div class="flex flex-wrap items-center gap-2">
+					<a href="/scripts" class="font-mono text-xs text-text-dim hover:text-accent transition-colors flex items-center gap-1">
+						<span>←</span> All Scripts
+					</a>
+					<span class="text-text-dim">&bull;</span>
+					<div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-surface-card border border-border font-mono text-xs text-text-muted">
+						<span class="w-1.5 h-1.5 rounded-full bg-[#F97316]"></span>
+						<span class="text-text font-medium">Bare-Metal Logs #07</span>
+					</div>
+				</div>
+
+				<div class="space-y-2">
+					<h1 class="text-3xl sm:text-4xl font-sans font-bold tracking-[-0.03em] text-text leading-[1.2]">
+						Your App Died at 3am — the Kernel Picked the Victim
+					</h1>
+				</div>
+
+				<p class="text-base sm:text-lg text-text-muted leading-relaxed">
+					When memory runs out, Linux doesn't crash — it picks a victim. Every process carries an <code class="font-mono text-xs text-[#F97316]">oom_score</code>, and the worst score loses. Exit <code class="font-mono text-xs text-[#F97316]">137</code> = 128 + 9 = SIGKILL, and the kernel confesses the kill by full name in the log.
+				</p>
+
+				<div class="rounded-lg border border-border bg-code-bg p-3 flex items-center justify-between gap-3 font-mono text-xs text-text-muted">
+					<div class="flex items-center gap-2 overflow-x-auto">
+						<span class="text-[#F97316] select-none font-bold">❯</span>
+						<span class="text-text selection:bg-surface-card">curl -fsSL https://abhiudayg.dev/scripts/oom.sh | bash</span>
+					</div>
+					<button
+						type="button"
+						class="copy-cmd-btn shrink-0 px-2.5 py-1 rounded bg-surface-card border border-border text-text hover:border-border-hover cursor-pointer transition-colors"
+						data-cmd="curl -fsSL https://abhiudayg.dev/scripts/oom.sh | bash"
+					>
+						Copy
+					</button>
+				</div>
+			</header>
+
+			<section class="space-y-4">
+				<h2 class="font-mono text-xs uppercase tracking-wider text-text-dim">// The whole recipe — who dies first</h2>
+				<div class="code-panel overflow-hidden">
+					<div class="flex items-center justify-between px-4 py-2 border-b border-border/40 bg-surface-card/40 text-xs font-mono text-text-dim">
+						<span class="font-bold text-text">the lineup, ranked</span>
+						<span class="text-[11px]">no root, no install — /proc has it all</span>
+					</div>
+					<pre class="p-4 font-mono text-xs sm:text-sm text-text overflow-x-auto leading-relaxed"><code>{RECIPE}</code></pre>
+				</div>
+				<div class="code-panel overflow-hidden">
+					<pre class="p-4 font-mono text-xs sm:text-sm text-text overflow-x-auto space-y-1"><code><div>/proc/&lt;pid&gt;/oom_score     <span class="text-[#F97316]">the number</span> — kernel-computed, memory-relative</div><div>/proc/&lt;pid&gt;/oom_score_adj <span class="text-[#F97316]">the dial</span> — -1000 never kill … +1000 volunteer</div><div>exit 137                    <span class="text-[#F97316]">128 + 9</span> = SIGKILL — the verdict's signature</div><div>dmesg                       <span class="text-[#F97316]">the confession</span> — killed process, full name</div></code></pre>
+				</div>
+				<p class="text-xs sm:text-sm text-text-muted leading-relaxed">
+					The score is proportional to how much memory a process holds, shifted by <code class="font-mono text-xs text-text bg-surface-card px-1 py-0.5 rounded">oom_score_adj</code>. Big RSS + no protection = first to die.
+				</p>
+			</section>
+
+			<section class="space-y-6" aria-labelledby="steps-heading">
+				<h2 id="steps-heading" class="font-mono text-xs uppercase tracking-wider text-text-dim">// Prove it</h2>
+				<ol class="space-y-5">
+					{STEPS.map((step, i) => (
+						<li class="space-y-2">
+							<h3 class="text-base font-semibold text-text">
+								<span class="font-mono text-[#F97316] mr-2">{i + 1}.</span>{step.title}
+							</h3>
+							<div class="code-panel flex items-center justify-between gap-3 p-3 font-mono text-xs text-text-muted">
+								<div class="flex items-center gap-2 overflow-x-auto">
+									<span class="text-[#F97316] select-none font-bold">❯</span>
+									<span class="text-text select-all">{step.cmd}</span>
+								</div>
+								<button
+									type="button"
+									class="copy-cmd-btn shrink-0 px-2.5 py-1 rounded bg-surface-card border border-border text-text hover:border-border-hover cursor-pointer transition-colors"
+									data-cmd={step.cmd}
+								>
+									Copy
+								</button>
+							</div>
+							<p class="text-sm text-text-dim">{step.note}</p>
+						</li>
+					))}
+				</ol>
+			</section>
+
+			<section class="space-y-4" aria-labelledby="measured-heading">
+				<h2 id="measured-heading" class="font-mono text-xs uppercase tracking-wider text-text-dim">// Measured</h2>
+				<p class="text-sm text-text-muted">OrbStack Debian 12 VM (aarch64) — the numbers in the reel come from this run:</p>
+				<div class="code-panel overflow-hidden">
+					<pre class="p-4 font-mono text-xs sm:text-sm text-text overflow-x-auto space-y-1"><code><div>oom_score spread (python hogs spawned for a real spread):</div><div>  hog 404MB RSS   <span class="text-[#F97316]">682</span> — biggest eater, first in line</div><div>  hog 140MB RSS   <span class="text-[#F97316]">672</span></div><div>  hog 44MB RSS    <span class="text-[#F97316]">668</span></div><div>  system procs    <span class="text-[#F97316]">~666</span> — small RSS, near the floor</div><div>sandboxed kill (systemd-run -p MemoryMax=200M):</div><div>  <span class="text-[#10b981]">Memory cgroup out of memory: Killed process 1505 (python3)</span></div></code></pre>
+				</div>
+			</section>
+
+			<section class="space-y-4">
+				<details class="group code-panel overflow-hidden">
+					<summary class="flex items-center justify-between px-4 py-2.5 cursor-pointer select-none bg-surface-card/60 text-xs font-mono text-text-dim hover:text-text transition-colors">
+						<div class="flex items-center gap-2">
+							<span class="group-open:rotate-90 transition-transform">▸</span>
+							<span class="font-bold text-text">oom.sh</span>
+							<span>&bull; {lineCount} lines</span>
+						</div>
+						<a href="/scripts/oom.sh" download="oom.sh" class="text-[11px] hover:text-text">download .sh</a>
+					</summary>
+					<div class="p-4 border-t border-border/40 font-mono text-xs text-text-secondary overflow-x-auto max-h-[460px] overflow-y-auto leading-relaxed">
+						<pre class="text-text/90"><code>{rawScript}</code></pre>
+					</div>
+				</details>
+			</section>
+
+			<section class="space-y-4" aria-labelledby="notes-heading">
+				<h2 id="notes-heading" class="font-mono text-xs uppercase tracking-wider text-text-dim">// Before you use it</h2>
+				<ul class="space-y-2 text-sm text-text-muted leading-relaxed list-disc pl-5">
+					<li>The ranking needs no root — <code class="font-mono text-xs text-text">/proc/*/oom_score</code> is world-readable. The confession (<code class="font-mono text-xs text-text">dmesg</code>) usually needs sudo.</li>
+					<li>The <code class="font-mono text-xs text-text">--demo</code> flag needs root + systemd-run + python3. It kills only a throwaway hog inside a 200 MB cgroup — nothing on the host is touched.</li>
+					<li>oom_score is relative to <em>total RAM</em>, so numbers differ box to box — the ranking is what matters, not the absolute value.</li>
+					<li>cgroup OOM (the demo) kills inside the cgroup only. A system-wide OOM uses the same score logic across everything.</li>
+					<li><code class="font-mono text-xs text-text">oom_score_adj</code> is how systemd protects itself (<code class="font-mono text-xs text-text">OOMScoreAdjust=-1000</code> in the unit). Your db deserves the same treatment; your cache doesn't.</li>
+				</ul>
+			</section>
+		</main>
+
+		<Footer />
+
+		<script>
+			document.querySelectorAll<HTMLButtonElement>('.copy-cmd-btn').forEach((btn) => {
+				btn.addEventListener('click', async () => {
+					const cmd = btn.dataset.cmd ?? '';
+					try {
+						await navigator.clipboard.writeText(cmd);
+						btn.textContent = 'Copied';
+						setTimeout(() => (btn.textContent = 'Copy'), 1500);
+					} catch {
+						btn.textContent = 'Failed';
+						setTimeout(() => (btn.textContent = 'Copy'), 1500);
+					}
+				});
+			});
+		</script>
+	</body>
+</html>
