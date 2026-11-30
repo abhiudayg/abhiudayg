@@ -133,6 +133,20 @@ const SCRIPTS = [
 		href: "/scripts/namespaces",
 		tags: ["Linux Namespaces", "unshare", "chroot", "No Docker", "Kernel"],
 	},
+	{
+		id: "oom",
+		title: "The Kernel Picked the Victim",
+		scriptName: "oom.sh",
+		series: "The Bare-Metal Stack",
+		episode: "#07",
+		status: "NEW",
+		badgeColor: "accent",
+		duration: "0:28",
+		desc: "When memory runs out, Linux picks a victim — every process carries an oom_score and the worst score loses. One command ranks who dies first; the kernel confesses the kill by name in dmesg. Exit 137 = SIGKILL.",
+		curlCmd: "curl -fsSL https://abhiudayg.dev/scripts/oom.sh | bash",
+		href: "/scripts/oom",
+		tags: ["OOM Killer", "oom_score", "SIGKILL", "cgroups", "Kernel"],
+	},
 
 ];
 ---

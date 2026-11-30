@@ -59,6 +59,7 @@ export default defineConfig({
     '/loopbacks': '/scripts/loopback',
     '/share': '/scripts/share',
     '/shares': '/scripts/share',
+    '/oom': '/scripts/oom',
     '/sitemap.xml': '/sitemap-index.xml',
   },
 });
